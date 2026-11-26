@@ -10,23 +10,26 @@ import { experienceById } from '../experiences.js';
 import { peopleOf } from '../journey/route.js';
 import { createLegSim, ROAD } from '../journey/sim.js';
 import { createRoad } from '../journey/road.js';
-import { CITY_LEG, CITY_STAMP, ENCOUNTERS, MAX_PER, createCityRun, cityDriver, placeAt } from '../city/mission.js';
+import { CITY_LEG, CITY_STAMP, ENCOUNTERS, MAX_PER, KIDS, createCityRun, cityDriver, placeAt } from '../city/mission.js';
 import { city } from '../city/progress.js';
 import JourneyDrive from './JourneyDrive.js';
 
-// Windhoek City · City Safety Run: four encounters on a city street, scored out of
-// 100 (see city/mission.js). Reuses the Journey drive scene's pedals, cards, pause
-// and road renderer; adds an indicator, a rear-view mirror and encounter scoring.
+// Windhoek City · School Run: five encounters on the way to school and home, scored
+// out of 100 (see city/mission.js). Reuses the Journey drive scene's pedals, cards,
+// phone, pause and road renderer; adds an indicator, a rear-view mirror, the
+// seatbelt check at the pick-up and encounter scoring.
 // Start with { from: i, run } to retry from just before encounter i (run carries
 // the first-attempt scores); with no data it is a fresh run.
 const ART = [A.scenery.bush, A.scenery.lamp, A.scenery.post, A.oncomingTruck, A.vehicle, ...Object.values(A.vehicles), ...Object.values(A.sideViews), ...Object.values(A.town), ...Object.values(A.trafficLight)];
-const ALL_CHECKS = { tyres: true, lights: true, belts: true, phone: true };
-const SHORT = ['Pull out', 'Crossing', 'Taxi', 'Lights'];
+// The phone is left on: the messages and the call are part of the mission.
+const CHECKS = { tyres: true, lights: true, belts: true, phone: false };
+const N = ENCOUNTERS.length, NAME = 'School Run';
 const ALERTS = {
   forcedBrake: () => ['The bakkie had to brake hard!', C.red],
-  pedestrian: () => ['Pedestrian crossing: stop and let her cross', C.orange],
-  leadSignal: () => ['The taxi is indicating: it is pulling in to stop', C.orange],
-  leadBrake: () => ['The taxi is stopping', C.red],
+  pedestrian: e => (e.dart ? ['A child is running into the road!', C.red] : ['Children crossing: stop and let them cross', C.orange]),
+  pickupStop: () => [KIDS.join(' and ') + ' are coming to the car', C.teal],
+  leadBrake: e => [e.key === 'veh_taxi' ? 'The taxi is stopping' : 'The car ahead is braking hard!', C.red],
+  taxiPullOut: () => ['A car is pulling out without indicating!', C.red],
   tooClose: () => ['Too close! Keep a 3-second gap', C.red],
   green: () => ['Green: go when the junction is clear', C.green],
   speeding: e => ['Speeding: the limit here is ' + e.limit, C.red]
@@ -59,7 +62,8 @@ export default class CityRun extends JourneyDrive {
     Object.assign(this, { leaving: false, started: false, paused: false, ended: false, resultShown: false, locked: false, resting: false,
       overlay: null, alertUntil: 0, alertKey: null, pulse: {}, held: {}, pedals: [], signalOn: false, coachUntil: 0 });
     this.input.addPointer(2);
-    this.sim = placeAt(createLegSim(CITY_LEG, { checks: ALL_CHECKS }, { seed: 7 }), this.from);
+    this.sim = placeAt(createLegSim(CITY_LEG, { checks: CHECKS }, { seed: 7 }), this.from);
+    this.phoneCard = null; this.limit = null;
     this.run.attach(this.sim, this.from);
     this.road = createRoad(this, { leg: CITY_LEG, sim: this.sim, lights: true });
     this.auto = import.meta.env.DEV && new URLSearchParams(window.location.search).get('autopilot') === '1';
@@ -86,7 +90,7 @@ export default class CityRun extends JourneyDrive {
     const top = this.add.graphics().setDepth(d);
     top.fillStyle(C.navy, 0.88); top.fillRect(v.left, v.top, v.width, 100 - v.top);
     iconButton(this, 44, 40, 'back', () => this.pause(), { label: 'Pause' }).setDepth(d + 2);
-    this.add.text(80, 40, 'City Safety Run', { fontFamily: FONT, fontSize: '21px', color: '#FFFFFF', fontStyle: 'bold', resolution: 2 }).setOrigin(0, 0.5).setDepth(d + 1);
+    this.add.text(80, 40, NAME, { fontFamily: FONT, fontSize: '21px', color: '#FFFFFF', fontStyle: 'bold', resolution: 2 }).setOrigin(0, 0.5).setDepth(d + 1);
     soundToggle(this);
     this.encTxt = this.add.text(24, 78, '', { fontFamily: FONT, fontSize: '14px', color: '#B9C6D6', fontStyle: 'bold', resolution: 2 }).setOrigin(0, 0.5).setDepth(d + 1);
 
@@ -94,16 +98,16 @@ export default class CityRun extends JourneyDrive {
     panel(this, 14, 106, W - 28, 92, { alpha: 0.82, r: 18 }).setDepth(d);
     const lg = this.add.graphics().setDepth(d + 1);
     lg.fillStyle(0xFFFFFF, 1); lg.fillCircle(60, 146, 30); lg.lineStyle(7, 0xD93A3F, 1); lg.strokeCircle(60, 146, 26);
-    T(this, 60, 146, String(CITY_LEG.zones[0].limit), 24, '#111111').setDepth(d + 2);
+    this.limitTxt = T(this, 60, 146, String(CITY_LEG.zones[0].limit), 24, '#111111').setDepth(d + 2);
     this.speedTxt = this.add.text(108, 150, '0', { fontFamily: FONT, fontSize: '50px', color: '#FFFFFF', fontStyle: 'bold', resolution: 2 }).setOrigin(0, 0.5).setDepth(d + 1);
     this.kmhTxt = this.add.text(0, 162, 'km/h', { fontFamily: FONT, fontSize: '17px', color: '#B9C6D6', fontStyle: 'bold', resolution: 2 }).setOrigin(0, 0.5).setDepth(d + 1);
     this.safetyTxt = this.add.text(W - 32, 140, '0', { fontFamily: FONT, fontSize: '36px', color: '#7BE0A6', fontStyle: 'bold', resolution: 2 }).setOrigin(1, 0.5).setDepth(d + 1);
     this.add.text(W - 32, 176, '/100 score', { fontFamily: FONT, fontSize: '14px', color: '#B9C6D6', fontStyle: 'bold', resolution: 2 }).setOrigin(1, 0.5).setDepth(d + 1);
 
     // One chip per encounter: its first-attempt score.
-    const cw = (W - 28 - 18) / 4;
+    const cw = (W - 28 - 6 * (N - 1)) / N;
     this.chipBg = this.add.graphics().setDepth(d);
-    this.chips = SHORT.map((l, i) => {
+    this.chips = ENCOUNTERS.map(e => e.short).map((l, i) => {
       const x = 14 + i * (cw + 6);
       this.add.text(x + cw / 2, 220, l, { fontFamily: FONT, fontSize: '12px', color: '#B9C6D6', fontStyle: 'bold', resolution: 2 }).setOrigin(0.5).setDepth(d + 1);
       return this.add.text(x + cw / 2, 242, '', { fontFamily: FONT, fontSize: '18px', color: '#FFFFFF', fontStyle: 'bold', resolution: 2 }).setOrigin(0.5).setDepth(d + 1);
@@ -148,7 +152,14 @@ export default class CityRun extends JourneyDrive {
 
   updateHud() {
     const st = this.sim.st, kmh = Math.round(st.v * 3.6), i = this.run.index(), res = this.run.results();
-    this.encTxt.setText(i < ENCOUNTERS.length ? 'Encounter ' + (i + 1) + ' of 4 · ' + ENCOUNTERS[i].title : 'All four encounters done');
+    this.encTxt.setText(i < N ? 'Encounter ' + (i + 1) + ' of ' + N + ' · ' + ENCOUNTERS[i].title : 'All ' + N + ' encounters done');
+    if (st.limit !== this.limit) {
+      // The limit sign follows the road; a reminder as you enter the school zone.
+      if (this.limit != null && st.limit < this.limit) this.alert('School zone: slow to ' + st.limit + ' km/h', C.orange, 'zone');
+      this.limit = st.limit; this.limitTxt.setText(String(st.limit));
+    }
+    if (st.phone && !this.phoneCard) this.showPhone(st.phone);
+    if (!st.phone && this.phoneCard) { this.phoneCard.destroy(); this.phoneCard = null; }
     this.speedTxt.setText(String(kmh)).setColor(st.speeding ? '#FF8A8D' : '#FFFFFF');
     this.kmhTxt.setX(this.speedTxt.x + this.speedTxt.width + 6);
     this.safetyTxt.setText(String(this.run.total()));
@@ -163,8 +174,11 @@ export default class CityRun extends JourneyDrive {
     // The indicator cancels itself once you are back in the lane.
     if (this.signalOn && !st.parked && Math.abs(st.x - ROAD.LANE) < 0.2 && st.s > 5) this.toggleSignal(false);
     this.updateRearView();
-    // The first encounter's coaching, until you move off.
-    if (this.started && st.parked && this.time.now > this.alertUntil) {
+    // Coaching while parked: at the start, and at the school pick-up.
+    const pk = st.pickup, bay = CITY_LEG.pickup;
+    if (pk.state === 'ahead' && bay.from - st.s < 110 && bay.from - st.s > 0 && this.time.now > this.alertUntil) this.alert('School pick-up ahead: stop in the yellow bay', C.teal, 'coach');
+    if (pk.state === 'boarding' && this.time.now > this.alertUntil) this.alert(KIDS.join(' and ') + ' are getting in…', C.teal, 'coach');
+    else if (this.started && st.parked && pk.state !== 'aboard' && this.time.now > this.alertUntil) {
       const b = this.sim.ents.leads.find(l => l.fromBehind && !l.gone), passed = !b || b.s > st.s + 2;
       this.alert(!this.signalOn ? 'Tap ➜ to indicate, and check your mirror' : passed ? 'Clear behind. Hold PETROL to pull out' : 'Wait: a bakkie is coming up behind you', C.teal, 'coach');
     }
@@ -206,9 +220,9 @@ export default class CityRun extends JourneyDrive {
     const e = ENCOUNTERS[this.from];
     const lines = this.retry
       ? ['Practice from just before this encounter. Your first-attempt score is kept for the results.', e.tip]
-      : [CITY_LEG.brief, 'Four encounters, 25 points each, for reading the road early and responding safely. No time bonus.',
-        'You start parked at the kerb. Tap ➜ SIGNAL to indicate, watch the mirror, then hold PETROL: the car pulls into the lane. Keys: arrows or WASD, E to indicate.'];
-    this.card(this.retry ? 'Retry: ' + e.title : 'City Safety Run', this.retry ? 'Encounter ' + (this.from + 1) + ' of 4' : 'Windhoek CBD  ·  about 2 minutes', lines, [
+      : [CITY_LEG.brief, N + ' encounters, ' + MAX_PER + ' points each, for reading the road early and responding safely. No time bonus.',
+        'You start parked at the kerb outside work. Tap ➜ SIGNAL to indicate, watch the mirror, then hold PETROL: the car pulls into the lane. Keys: arrows or WASD, E to indicate.'];
+    this.card(this.retry ? 'Retry: ' + e.title : NAME, this.retry ? 'Encounter ' + (this.from + 1) + ' of ' + N : 'Windhoek CBD  ·  about 3 minutes', lines, [
       { label: 'Drive', primary: true, cb: () => { this.closeCard(); this.start(); } },
       { label: 'Back to Map', cb: () => this.go('Map', { select: 'windhoek' }) }
     ]);
@@ -218,14 +232,14 @@ export default class CityRun extends JourneyDrive {
     this.started = true;
     Sfx.init(this); Sfx.startEngine();
     track('city_start', { from: this.from });
-    describe('City Safety Run', ['Encounter ' + (this.from + 1) + ' of 4: ' + ENCOUNTERS[this.from].title + '. Use Accelerate and Brake; Indicate right to signal.']);
+    describe(NAME, ['Encounter ' + (this.from + 1) + ' of ' + N + ': ' + ENCOUNTERS[this.from].title + '. Use Accelerate and Brake; Indicate right to signal.']);
   }
 
   pause() {
     if (this.ended || this.overlay) return;
     this.paused = true; Sfx.stopEngine();
-    const i = Math.min(this.run.index(), ENCOUNTERS.length - 1);
-    this.card('Paused', 'Encounter ' + (i + 1) + ' of 4 · ' + ENCOUNTERS[i].title, ['Leaving now ends this run.'], [
+    const i = Math.min(this.run.index(), N - 1);
+    this.card('Paused', 'Encounter ' + (i + 1) + ' of ' + N + ' · ' + ENCOUNTERS[i].title, ['Leaving now ends this run.'], [
       { label: 'Resume', primary: true, cb: () => { this.closeCard(); this.paused = false; if (this.started) Sfx.startEngine(); } },
       { label: 'Restart this encounter', cb: () => this.scene.restart({ from: i, run: this.run }) },
       { label: 'Back to Map', cb: () => this.go('Map', { select: 'windhoek' }) }
@@ -249,19 +263,37 @@ export default class CityRun extends JourneyDrive {
   handle(e) {
     if (e.type === 'crash') { super.handle(e); return; }
     if (e.type === 'finish') { if (this.run.done()) this.results(); return; }
-    if (e.type === 'leadBrake' || e.type === 'tooClose' || e.type === 'forcedBrake') Sfx.chime(false);
+    if (e.type === 'aboard') { this.kidsIn(); return; }
+    if (e.type === 'leadBrake' || e.type === 'tooClose' || e.type === 'forcedBrake' || e.type === 'taxiPullOut' || (e.type === 'pedestrian' && e.dart)) Sfx.chime(false);
     const a = ALERTS[e.type];
     if (a && !(e.type === 'speeding' && this.alertKey === 'feedback')) { const [text, col] = a(e); this.alert(text, col, e.type); announce(text); }
+  }
+
+  /** The girls are in the back: drive off, or check their seatbelts first (Nangula's isn't on). */
+  kidsIn() {
+    Sfx.chime(true);
+    if (this.auto) { this.sim.board(true); return; }
+    this.paused = true; Sfx.stopEngine();
+    const go = checked => { this.closeCard(); this.paused = false; this.sim.board(checked); Sfx.startEngine(); track('city_belts', { checked }); };
+    this.card(KIDS.join(' and ') + ' are in', 'School pick-up', [KIDS[0] + ' and ' + KIDS[1] + ' climb into the back seat with their school bags.', '"Can we go? I\'m hungry!"'], [
+      { label: 'Drive', primary: true, cb: () => go(false) },
+      { label: 'Check seatbelts', cb: () => {
+        Sfx.tone(1200, 0.04, 'square', 0.05);
+        this.card('Seatbelt check', 'Before you move off', [KIDS[0] + ' is buckled in.', KIDS[1] + '\'s seatbelt is not on. "' + KIDS[1] + ', seatbelt please!" Click.', 'Everyone is buckled in. Now indicate and pull out when it is clear.'], [
+          { label: 'Drive', primary: true, cb: () => go(true) }
+        ]);
+      } }
+    ]);
   }
 
   /** The judge finished an encounter: show what the player did, or explain the failure. */
   judged(o) {
     if (o.type === 'done') {
       Sfx.chime(true);
-      const text = (o.first ? '+' + o.score + '  ·  ' : 'Practice: ' + o.score + '/25  ·  ') + o.lines[0];
-      this.alert(text, o.score >= 20 ? C.green : C.orange, 'feedback');
+      const text = (o.first ? '+' + o.score + '  ·  ' : 'Practice: ' + o.score + '/' + MAX_PER + '  ·  ') + o.lines[0];
+      this.alert(text, o.score >= MAX_PER * 0.8 ? C.green : C.orange, 'feedback');
       this.alertUntil = this.time.now + 3600;
-      announce(ENCOUNTERS[o.index].title + ': ' + o.score + ' of 25. ' + o.lines.join(' '));
+      announce(ENCOUNTERS[o.index].title + ': ' + o.score + ' of ' + MAX_PER + '. ' + o.lines.join(' '));
       track('city_encounter', { id: o.id, score: o.score, first: o.first });
       return;
     }
@@ -271,7 +303,7 @@ export default class CityRun extends JourneyDrive {
     track('city_fail', { id: o.id, reason: o.reason });
     this.time.delayedCall(REDUCE_MOTION ? 0 : 800, () => {
       const r = this.run.results()[o.index];
-      this.card('Encounter ' + (o.index + 1) + ': ' + ENCOUNTERS[o.index].title, r.failedFirst && !this.retry ? 'First attempt: 0/25' : 'Not safe this time', [o.text, 'Try it again from just before this encounter. Your first-attempt score stays the same.'], [
+      this.card('Encounter ' + (o.index + 1) + ': ' + ENCOUNTERS[o.index].title, r.failedFirst && !this.retry ? 'First attempt: 0/' + MAX_PER : 'Not safe this time', [o.text, 'Try it again from just before this encounter. Your first-attempt score stays the same.'], [
         { label: 'Retry this encounter', primary: true, cb: () => this.scene.restart({ from: o.index, run: this.run }) },
         { label: 'Back to Map', cb: () => this.go('Map', { select: 'windhoek' }) }
       ]);
@@ -285,13 +317,13 @@ export default class CityRun extends JourneyDrive {
     const fresh = city.finishRun(total, res.map(r => r.first || 0), safe);
     track('city_end', { total, safe, scores: res.map(r => r.first || 0), stamps: fresh });
     const w = this.run.weakest(), weak = ENCOUNTERS[w], exp = experienceById(weak.lab.slug);
-    const lines = res.map((r, k) => (k + 1) + '. ' + r.title + ':  ' + (r.first || 0) + '/25' + (r.failedFirst ? '  (retried)' : ''));
+    const lines = res.map((r, k) => (k + 1) + '. ' + r.title + ':  ' + (r.first || 0) + '/' + MAX_PER + (r.failedFirst ? '  (retried)' : ''));
     lines.push('Tip: ' + ((res[w].first || 0) < MAX_PER ? weak.tip : 'Keep reading the road early: it is what made every encounter safe.'));
     if (fresh.length) lines.unshift('New stamp: ' + CITY_STAMP.label);
-    else if (!safe) lines.push('Complete all four safely on the first attempt to earn the ' + CITY_STAMP.label + ' stamp.');
+    else if (!safe) lines.push('Complete all ' + N + ' safely on the first attempt to earn the ' + CITY_STAMP.label + ' stamp.');
     const actions = [{ label: 'Replay', primary: true, cb: () => this.scene.restart({}) }];
     if ((res[w].first || 0) < MAX_PER && exp && exp.status === 'playable') actions.push({ label: 'Practise in the Lab: ' + exp.label, cb: () => this.go('LabRunner', { slug: exp.id }) });
     actions.push({ label: 'Passport', cb: () => this.go('Passport') }, { label: 'Back to Map', cb: () => this.go('Map', { select: 'windhoek' }) });
-    this.card('City Safety Run: ' + total + '/100', safe ? 'All four safe on the first attempt' : 'Best score ' + city.best() + '/100', lines, actions, fresh);
+    this.card(NAME + ': ' + total + '/100', safe ? 'All ' + N + ' safe on the first attempt, and the girls are home' : 'Best score ' + city.best() + '/100', lines, actions, fresh);
   }
 }

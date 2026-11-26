@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
-// City Safety Run: progress saved on the device (pure, no Phaser).
+// School Run: progress saved on the device (pure, no Phaser).
 //
 // Shape (JSON in storage under CITY_KEY):
 //   stamps  { 'city-safe-driver': timestamp }   awarded once
 //   best    best total score (out of 100);  runs  completed runs
-//   last    { total, scores: [25, 18, ...] } the most recent completed run
+//   last    { total, scores: [20, 14, ...] } the most recent completed run
 // ---------------------------------------------------------------------------
 import { deviceStorage } from '../lab/core/progress.js';
 import { CITY_STAMP } from './mission.js';

@@ -3,8 +3,9 @@
 PromoPlays' Safe Roads World prototype. A world shell (Title screen and
 Mission Map) leads to two places:
 
-- **Windhoek City: City Safety Run**: a two-minute drive through the city
-  centre with four scored encounters (see below).
+- **Windhoek City: School Run**: a three-minute drive through the city centre to
+  pick up two children from school and bring them home, with five scored
+  encounters (see below).
 - **Road Safety Learning Lab**: a menu of Lab experiences. One exists today,
   the Speed check: a prediction question, a pseudo-3D drive down the B1 at
   dusk, a kudu-swerve into an oncoming vehicle, a crash-lab replay at
@@ -64,10 +65,10 @@ src/
     Boot.js              Loads photo assets (+ optional art), builds placeholders
     Title.js             Logo, Start Journey, How to play overlay
     Map.js               Mission Map: zone nodes, road path, bottom card, nav
-    CityRun.js           City Safety Run: HUD, indicator, mirror, results (extends JourneyDrive)
+    CityRun.js           School Run: HUD, indicator, mirror, phone, seatbelt check, results (extends JourneyDrive)
   city/
-    mission.js           City Safety Run: route, encounters, scoring judge, retries (pure; unit tested)
-    progress.js          City Safety Run progress and the City Safe Driver stamp
+    mission.js           School Run: route, encounters, scoring judge, retries (pure; unit tested)
+    progress.js          School Run progress and the City Safe Driver stamp
     LabMenu.js           Learning Lab menu, built from experiences.js
     Predict.js           Speed: "Before we begin" prediction gate
     Drive.js             Speed: accelerate, kudu, swerve, oncoming impact
@@ -139,30 +140,39 @@ overtake needs a broken line, no oncoming vehicle within 2 s, and 12 m of space 
   (`tests/journey-sim.test.js`); keep it passing after tuning.
 - In dev, `?autopilot=1` lets the careful driver play the leg for you.
 
-## Windhoek City: City Safety Run
+## Windhoek City: School Run
 
 Mission Map → **Windhoek City** → **Play mission** opens `CityRun`. A behind-the-car
-drive (the Journey renderer and simulation) on a fictional CBD street at 60 km/h,
-with four encounters in order, each scored out of 25 (no time bonus):
+drive (the Journey renderer and simulation) on a fictional CBD street: leave work, pick
+up your little sisters Thandi and Nangula from school, and bring them home. Five
+encounters in order, each scored out of 20 (no time bonus):
 
 1. **Pull out into traffic**: parked in a kerbside bay with a bakkie coming up behind
    (shown in the rear-view mirror). Indicate (SIGNAL, or E), wait for it to pass, then
    PETROL: the car pulls into the lane. Pulling out in front of it is a fail.
-2. **Pedestrian crossing**: a pedestrian walks to the zebra crossing; ease off, stop
-   before it while she crosses, and wait until she is across.
-3. **Taxi stop**: a Quantum taxi ahead indicates, slows and stops at the kerb. Slow as
-   soon as it signals and keep a safe gap.
-4. **Traffic light**: a red light and stop line ahead; stop behind the line, and go on
+2. **Phone message**: Mum texts ("Are you at the school yet?") while you drive, and a car
+   parked at the kerb pulls out in front of you without indicating. Reading the message
+   is a fail (Ignore it, or let it go); so is hitting the car.
+3. **School zone**: 30 km/h past the school (a School sign, then the limit). Children
+   cross at the zebra crossing from both sides, and further on a child runs out between
+   the parked cars (no crossing there). Driving on while a child is on the road is a fail.
+4. **Pick-up**: stop in the yellow pick-up bay at the gate; the car pulls in to the kerb
+   and the girls walk over and get in. Then choose **Drive** or **Check seatbelts**:
+   driving off without checking is a fail (Nangula's belt is not on). Indicate to pull out.
+5. **Home safely**: an unknown number calls (Answer is a fail), the car ahead brakes hard
+   without indicating and turns off, then a red light: stop behind the line and go on
    green once the cross traffic has cleared the junction.
 
-Between encounters the street is busy: kerbside parking on both sides (`parking` in the
-route), steady oncoming traffic at town speeds that queues at the red light, a car ahead
-that turns off before the junction, and frequent cross traffic.
+The street is busy throughout: kerbside parking on both sides (`parking` in the route),
+steady oncoming traffic at town speeds that queues at the red light, and frequent cross
+traffic. Phone messages can be placed on the road (`phone: [{ s, from, text, action }]`)
+as well as timed; the pick-up is `pickup: { from, to, kids }` (see `board()` in
+`src/journey/sim.js`).
 
 A failed encounter explains what happened and retries from just before it (fresh
 traffic); the first-attempt score is kept and retries are practice. The results show
 the total, the breakdown, a tip, and a link to the Learning Lab activity for the weakest
-encounter. **City Safe Driver** is awarded once, when all four are safe first time in
+encounter. **City Safe Driver** is awarded once, when all five are safe first time in
 one run. Progress is saved under `srw.city.v1`. Tune the route and scoring in
 `src/city/mission.js`; `tests/city-run.test.js` drives it with a careful driver and with
 drivers who fail each encounter. In dev, `?autopilot=1` drives it for you.

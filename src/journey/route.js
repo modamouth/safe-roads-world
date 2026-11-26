@@ -37,7 +37,8 @@ export const TAXI_RIDERS = ['shopper', 'older-man'];
 /** Every pedestrian character a leg shows, so its artwork can be loaded up front. */
 export const peopleOf = leg => [...new Set([
   ...(leg.crossings || []).map(c => c.who), ...(leg.walkers || []).map(w => w.who),
-  ...(leg.stopGo ? ['worker'] : []), ...(leg.leads.some(l => l.parked) ? TAXI_RIDERS : [])
+  ...(leg.stopGo ? ['worker'] : []), ...(leg.leads.some(l => l.parked && l.key === 'veh_taxi') ? TAXI_RIDERS : []),
+  ...(leg.pickup ? leg.pickup.kids.map(k => k.who || 'schoolgirl') : [])
 ])];
 
 export const LEGS = [

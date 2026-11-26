@@ -124,9 +124,18 @@ export function townTextures(scene) {
   VARIANTS.forEach(v => { if (!scene.textures.exists(v.key)) bake(scene, v); });
 }
 
-/** Town sections of a leg: from each town board to the next speed-limit change (or past the end). */
+/**
+ * Where the town that starts at zone `i` ends: the next speed-limit change, unless that
+ * zone is still in town (`inTown`, e.g. a school zone), or past the end of the leg.
+ */
+export function townEnd(leg, i, past) {
+  const next = leg.zones.slice(i + 1).find(z => !z.inTown);
+  return next ? next.at : leg.length + past;
+}
+
+/** Town sections of a leg: from each town board to where the town ends. */
 export function townRanges(leg) {
-  return leg.zones.flatMap((z, i) => (z.sign && z.sign.startsWith('town:') ? [[z.at === 0 ? -60 : z.at + 10, (leg.zones[i + 1] || { at: leg.length + 250 }).at - 10, z.sign.slice(5)]] : []));
+  return leg.zones.flatMap((z, i) => (z.sign && z.sign.startsWith('town:') ? [[z.at === 0 ? -60 : z.at + 10, townEnd(leg, i, 260) - 10, z.sign.slice(5)]] : []));
 }
 
 /** Where each building stands. The same town always looks the same. */

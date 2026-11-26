@@ -54,9 +54,9 @@ export default class Passport extends Phaser.Scene {
         { size: 15, fill: C.navy2, fillA: 0.9, stroke: C.yellow, r: 24, a11y: r.title + ': ' + n + ' stamps' });
       lines.push(r.title + ': ' + n + ' stamps');
     });
-    // City Safety Run: the City Safe Driver stamp and the best score.
+    // School Run: the City Safe Driver stamp and the best score.
     const cs = city.has(CITY_STAMP.id), best = city.best();
-    const ct = 'City Safety Run: ' + CITY_STAMP.label + (cs ? ' \u2713' : ' (not yet)') + (best != null ? '  ·  best ' + best : '');
+    const ct = 'School Run: ' + CITY_STAMP.label + (cs ? ' \u2713' : ' (not yet)') + (best != null ? '  ·  best ' + best : '');
     button(this, W / 2, 684, 482, 44, ct + '  \u203A', () => this.go('CityRun'), { size: 15, fill: C.navy2, fillA: 0.9, stroke: cs ? C.yellow : 0xFFFFFF, r: 22, a11y: ct });
     lines.push(ct);
     describe(t('passport.title'), [lp.done ? t('passport.stamps', { n: lp.done, of: lp.of }) : t('passport.empty')].concat(lines));

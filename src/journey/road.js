@@ -18,7 +18,7 @@ import { PARKED_VEHICLES } from '../worldArt.js';
 import { pedestrianSet, setPedestrianPose } from '../lab/art/pedestrianArt.js';
 import { ROAD, LAYBY, buildRoadShape, zoneAt, laybyAt, laybyEdge } from './sim.js';
 import { TAXI_RIDERS } from './route.js';
-import { townTextures, townLayout, townRanges, townArt } from './town.js';
+import { townTextures, townLayout, townRanges, townArt, townEnd } from './town.js';
 
 const CAMH = 5, Z_R = 22, CAR_LEN = 4.5, CAR_W = 1.85;
 export const HORIZON = 360, CAR_Y = 812;
@@ -296,6 +296,10 @@ export function createRoad(scene, o) {
     leg.parking.forEach(([from, to, side]) => {
       for (let ps = from + 4; ps < to - 4; ps += 6.5 + rnd() * 4) {
         if (rnd() < 0.42) continue;
+        // Leave room for a car in the leg that pulls out of the parking lane.
+        if (side < 0 && leg.leads.some(l => l.parked && Math.abs(l.at - ps) < 9)) continue;
+        // ...and a gap between the parked cars for a child who steps out there.
+        if ((leg.crossings || []).some(p => p.zebra === false && p.from === side && Math.abs(p.at - ps) < 3.5)) continue;
         if (side < 0) {
           const key = REARS[Math.floor(rnd() * REARS.length)];
           if (ART(key)) add(key, ps, -PARK_X, WIDTHS[key] || CAR_W, 'w', { parkedCar: true });
@@ -311,7 +315,7 @@ export function createRoad(scene, o) {
   const lamps = [];
   leg.zones.forEach((z, i) => {
     if (!z.sign || !z.sign.startsWith('town:')) return;
-    const end = (leg.zones[i + 1] || { at: leg.length + 400 }).at;
+    const end = townEnd(leg, i, 400);
     for (let s = z.at + 20; s < end; s += 45) { const l = add(ART('scn_lamp') ? 'scn_lamp' : 'post', s, -ROAD.EDGE - (leg.parking ? 2.7 : 1.4), ART('scn_lamp') ? 6 : 1.1, 'h'); if (l) lamps.push(l); }
   });
 
@@ -328,11 +332,13 @@ export function createRoad(scene, o) {
     if (z.sign === 'dust') sign('warn', z.at - 60, 'Dust storm');
     if (z.sign === 'fog') sign('warn', z.at - 60, 'Fog');
     if (z.sign === 'potholes') sign('warn', z.at - 60, 'Potholes');
+    if (z.sign === 'school') sign('warn', z.at - 60, 'School');
     if (i === 0 || z.limit !== leg.zones[i - 1].limit) sign('limit', z.at, String(z.limit));
   });
   if (leg.rest != null) { sign('rest', leg.rest - 400, 'Rest 400 m'); sign('rest', leg.rest + LAYBY.from - 15, 'Rest area'); }
   leg.animals.forEach(an => { if (!an.verge) sign('warn', an.at - 260, an.kind === 'kudu' ? 'Kudu' : an.kind === 'oryx' || an.kind === 'springbok' ? 'Game' : 'Livestock'); });
-  ents.crossings.forEach(p => sign('warn', p.s - 120, 'Pedestrians'));
+  ents.crossings.forEach(p => { if (p.zebra !== false) sign('warn', p.at - 120, 'Pedestrians'); });
+  if (leg.pickup) sign('warn', leg.pickup.from - 25, 'Pick-up');
   const sg = ents.stopGo;
   if (sg) sign('warn', sg.at - 120, 'Stop/Go');
 
@@ -381,7 +387,8 @@ export function createRoad(scene, o) {
   };
   const pedIms = ents.crossings.map(p => { const im = person(p.who, p.s, p.x, { ent: p }); if (im) im.setFlipX(p.from > 0); return im; });
   const walkerIms = ents.walkers.map(w => person(w.who, w.s, w.x, { ent: w }));
-  ents.leads.filter(l => l.parked).forEach(l => TAXI_RIDERS.forEach((who, i) => person(who, l.at + 1.5 + i * 2.2, -ROAD.EDGE - 2 - i * 0.5, { taxi: l })));
+  const kidIms = ents.kids.map(k => person(k.who, k.s, k.x, { ent: k }));
+  ents.leads.filter(l => l.parked && l.key === 'veh_taxi').forEach(l => TAXI_RIDERS.forEach((who, i) => person(who, l.at + 1.5 + i * 2.2, -ROAD.EDGE - 2 - i * 0.5, { taxi: l })));
   let board = null;
   if (sg) {
     person('worker', sg.at + 1, -ROAD.EDGE - 1.3);
@@ -535,7 +542,7 @@ export function createRoad(scene, o) {
         } else fill(X(edge), X(-ROAD.EDGE - 1), bay);
         line(edge + 0.05, edge + 0.2, white);
       }
-      const zebra = ents.crossings.some(p => cs + zNear < p.s + 2.2 && cs + zFar > p.s - 2.2);
+      const zebra = ents.crossings.some(p => p.zebra !== false && cs + zNear < p.at + 2.2 && cs + zFar > p.at - 2.2);
       const band = (s0, s1) => cs + zNear < s1 && cs + zFar > s0;
       // A kerb along the pavement in town.
       if (land.kerb) { line(-ROAD.EDGE - 1.15, -ROAD.EDGE - 1, 0xE8E2D6); line(ROAD.EDGE + 1, ROAD.EDGE + 1.15, 0xE8E2D6); }
@@ -552,6 +559,10 @@ export function createRoad(scene, o) {
         line(-ROAD.EDGE - 2.2, -ROAD.EDGE - 2.05, 0xF4F4F4);
       }
       if (leg.startBay && (band(leg.startBay.from, leg.startBay.from + 0.15) || band(leg.startBay.to - 0.15, leg.startBay.to))) line(-ROAD.EDGE - 2.2, -ROAD.EDGE - 0.15, 0xF4F4F4);
+      // The school pick-up bay: yellow, with its ends marked.
+      const pu = leg.pickup;
+      if (pu && band(pu.from, pu.to)) { fill(X(-ROAD.EDGE - 2.2), X(-ROAD.EDGE - 0.15), shade(0x6E6A64)); line(-ROAD.EDGE - 2.2, -ROAD.EDGE - 2.05, 0xF2C230); line(-ROAD.EDGE - 0.3, -ROAD.EDGE - 0.15, 0xF2C230); }
+      if (pu && (band(pu.from, pu.from + 0.15) || band(pu.to - 0.15, pu.to))) line(-ROAD.EDGE - 2.2, -ROAD.EDGE - 0.15, 0xF2C230);
       // A signalised junction: a stop line, then the cross street.
       const junction = ents.lights.some(L => band(L.s + 2, L.s + 12));
       if (junction) fill(L, R, shade(lerpColor(0x454346, 0x22262C, rain ? 0.35 : 0)));
@@ -620,8 +631,11 @@ export function createRoad(scene, o) {
       im.setFlipX(an.side > 0);
     });
     const walking = (im, on, t) => { if (im.poses) setPedestrianPose(im, im.poses[on && !REDUCE_MOTION ? 1 + Math.floor(t / 0.35) % 2 : 0]); };
-    pedIms.forEach(im => { if (im) { im.xm = im.ent.x; walking(im, im.ent.state === 'crossing', im.ent.walkT); } });
+    // People crossing in opposite directions use different halves of the zebra, so they don't overlap.
+    pedIms.forEach(im => { if (im) { const p = im.ent; im.ws = p.s + (p.zebra === false ? 0 : p.from * 0.7); im.xm = p.x; walking(im, p.state === 'crossing' || (p.state === 'approaching' && p.stepping), p.walkT); } });
     walkerIms.forEach(im => { if (im) { im.ws = im.ent.s; walking(im, im.ent.state !== 'hit', im.ent.walkT); } });
+    // Children at the pick-up: gone from view once they are in the car.
+    kidIms.forEach(im => { if (im) { im.ws = im.ent.state === 'in' ? -1e5 : im.ent.s; im.xm = im.ent.x; walking(im, im.ent.state === 'walking', im.ent.walkT); } });
     if (board) board.setGo(sg.phase === 'go');
     // Oncoming vehicles reuse a small pool of images.
     ents.oncoming.forEach((on, i) => {
@@ -651,6 +665,7 @@ export function createRoad(scene, o) {
       if (im.decor && im.xm < -ROAD.EDGE - 0.9 && laybyAt(leg, im.ws) > 0) { im.setVisible(false); return; }
       // No bushes in the parking lanes.
       if (im.decor && leg.parking && Math.abs(im.xm) < ROAD.EDGE + 3 && leg.parking.some(([f, t, sd]) => im.ws > f - 3 && im.ws < t + 3 && Math.sign(im.xm) === sd)) { im.setVisible(false); return; }
+      if (im.decor && leg.pickup && im.xm < 0 && im.xm > -ROAD.EDGE - 3 && im.ws > leg.pickup.from - 3 && im.ws < leg.pickup.to + 3) { im.setVisible(false); return; }
       // Passengers climb in when their taxi pulls away.
       if (im.taxi && im.taxi.phase !== 'parked') { im.setVisible(false); return; }
       const p = project(im, cs, camX);
