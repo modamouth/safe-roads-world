@@ -206,11 +206,13 @@ export default class JourneyDrive extends Phaser.Scene {
     const g = this.add.graphics(); g.fillStyle(C.green, 1); g.fillRoundedRect(58, 346, 40, 40, 10);
     const from = this.add.text(110, 346, msg.from, { fontFamily: FONT, fontSize: '17px', color: '#0B1B2E', fontStyle: 'bold', resolution: 2 });
     const body = this.add.text(110, 370, msg.text, { fontFamily: FONT, fontSize: '16px', color: '#33414F', wordWrap: { width: W - 180 }, resolution: 2 });
-    const read = button(this, W / 2 - 80, 428, 140, 40, 'Read', () => { this.sim.readPhone(); track('journey_phone', { read: true }); }, { size: 17, fill: 0x0B1B2E, fillA: 0.12, color: '#0B1B2E', r: 14 });
-    const ignore = button(this, W / 2 + 80, 428, 140, 40, 'Ignore', () => { this.sim.ignorePhone(); track('journey_phone', { read: false }); this.alert('Good call. Messages can wait', C.green); }, { size: 17, fill: C.navy, fillA: 1, r: 14 });
+    // A message (Read / Ignore) or, with `action`, a call (Answer / Decline).
+    const call = !!msg.action;
+    const read = button(this, W / 2 - 80, 428, 140, 40, msg.action || 'Read', () => { this.sim.readPhone(); track('journey_phone', { read: true }); }, { size: 17, fill: 0x0B1B2E, fillA: 0.12, color: '#0B1B2E', r: 14 });
+    const ignore = button(this, W / 2 + 80, 428, 140, 40, call ? 'Decline' : 'Ignore', () => { this.sim.ignorePhone(); track('journey_phone', { read: false }); this.alert(call ? 'Good call. They can leave a message' : 'Good call. Messages can wait', C.green); }, { size: 17, fill: C.navy, fillA: 1, r: 14 });
     c.add([bg, g, from, body, read, ignore]);
     this.phoneCard = c;
-    announce('Phone message from ' + msg.from + ': ' + msg.text);
+    announce((call ? 'Incoming call from ' : 'Phone message from ') + msg.from + (call ? '' : ': ' + msg.text));
   }
 
   // --- controls -------------------------------------------------------------

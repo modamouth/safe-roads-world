@@ -42,6 +42,7 @@ const CLOSE_CALL = 2;                           // seconds to an oncoming vehicl
 const RUNNERS = { warthog: { sp: 4.5, hit: 1.3 }, oryx: { trigger: 50, sp: 3.2, hit: 1.5 }, springbok: { trigger: 45, sp: 5, hit: 1.2 } };
 const SERIOUS = { headon: 0, animal: 50, kudu: 40, rear: 35, runoff: 60, pedestrian: 15, taxi: 35, convoy: 0, warthog: 70, cutin: 45, pullout: 25, junction: 15 };
 const KERB = ROAD.EDGE + 1;                     // where pedestrians wait and finish, from the centre
+const BAY_X = -(ROAD.EDGE + 0.9);               // our car parked in a kerbside bay
 const SHOULDER = -(ROAD.EDGE + 0.7);            // a vehicle parked on our shoulder
 const WALK_X = -(ROAD.EDGE - 0.2);              // people walking on the edge of the tar
 const GIVE_SPACE = 1, PASS_SLOW = 40;            // metres of space to a walker, or pass at this km/h or less
@@ -141,13 +142,15 @@ export function createLegSim(leg, carry = {}, opts = {}) {
   // Fog leaves the road damp: braking takes longer there.
   const decelAt = s => { const see = visibilityAt(leg, s); return see && see.kind === 'fog' ? Math.min(decel, 6.5) : decel; };
   const st = {
-    s: 0, v: 0, x: leg.startBay ? -(ROAD.EDGE + 0.9) : ROAD.LANE, t: 0,
+    s: 0, v: 0, x: leg.startBay ? BAY_X : ROAD.LANE, t: 0,
     fatigue: clamp(carry.fatigue || 0, 0, 100),
     vehicle: clamp(carry.vehicle != null ? carry.vehicle : 100, 0, 100),
     safety: 100, braking: false, steer: 0,
     gap: { seconds: null, m: null, state: 'clear' },
     limit: limitAt(leg, 0), ahead: null, speeding: false, rumble: false, overLine: false,
     asleep: false, distracted: false, drifting: false, parked: !!leg.startBay, indicator: null, inBay: false, bayStill: 0,
+    // A school pick-up: 'ahead' → 'boarding' (stopped in the bay) → 'aboard' → 'ready' (see board()).
+    pickup: leg.pickup ? { state: 'ahead', belted: false, t: 0 } : null,
     phone: null, restAhead: null, canRest: false, see: null, safeKmh: null, gust: false,
     finished: false, over: null
   };
@@ -163,7 +166,7 @@ export function createLegSim(leg, carry = {}, opts = {}) {
   if (!checks.belts) lose('belts', 10);
 
   const ents = {
-    leads: leg.leads.map((l, i) => ({ ...l, id: 'lead' + i, len: LENGTH[l.key] || 4.5, s: l.at, v: l.parked ? 0 : l.kmh / 3.6, x: l.parked ? SHOULDER : ROAD.LANE, active: !!l.fromBehind, phase: l.parked ? 'parked' : 'cruise', wait: 0, gone: false, signal: null })),
+    leads: leg.leads.map((l, i) => ({ ...l, id: 'lead' + i, len: LENGTH[l.key] || 4.5, s: l.at, v: l.parked ? 0 : l.kmh / 3.6, x: l.parked ? (l.parked.x != null ? l.parked.x : SHOULDER) : ROAD.LANE, active: !!l.fromBehind, phase: l.parked ? 'parked' : 'cruise', wait: 0, gone: false, signal: null })),
     // Traffic signals: the stop line at `s`; cross traffic passes through the junction beyond it.
     lights: (leg.lights || []).map((L, i) => ({ ...L, id: 'light' + i, s: L.at, state: 'red', t: 0, still: 0, nextCross: 0, crossN: 0 })),
     cross: [],
@@ -177,7 +180,9 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     sand: (leg.sand || []).flatMap(([from, to, n]) => Array.from({ length: n }, (_, i) => ({ s: lerp(from, to, (i + 0.5) / n), x: ROAD.LANE + (rand() - 0.5) * 1.6, w: 1.2 + rand() * 0.9, hit: false }))),
     walkers: (leg.walkers || []).map((w, i) => ({ ...w, id: 'walker' + i, s: w.at, x: WALK_X, speed: w.speed || 1.2, walkT: 0, state: 'walking', warned: false })),
     stopGo: leg.stopGo ? { ...leg.stopGo, phase: 'idle', t: 0, waited: 0 } : null,
-    rest: leg.rest
+    rest: leg.rest,
+    // Children waiting on the pavement at the pick-up bay.
+    kids: leg.pickup ? leg.pickup.kids.map((k, i) => ({ ...k, who: k.who || 'schoolgirl', s: leg.pickup.from + 6 + i * 2.5, x: -(KERB + 1.6 + i * 0.4), walkT: 0, state: 'waiting' })) : []
   };
   const sg = ents.stopGo;
   (leg.potholes || []).forEach(([from, to, count]) => {
@@ -244,6 +249,10 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     let v = st.v;
     const a = inp.throttle * 4.2 * (1 - v / 52) - inp.brake * decelAt(st.s) - (inp.throttle ? 0 : 0.25) - 0.0002 * v * v;
     v = Math.max(0, v + a * dt);
+    // Stopped in the school pick-up bay: the car pulls in to the kerb and waits while the children get in.
+    const pk = st.pickup;
+    if (pk && pk.state === 'ahead' && v < 0.3 && st.s >= leg.pickup.from && st.s <= leg.pickup.to) { pk.state = 'boarding'; st.parked = true; events.push({ type: 'pickupStop' }); }
+    if (pk && (pk.state === 'boarding' || pk.state === 'aboard')) v = 0;
     st.v = v;
     const prevS = st.s;
     st.s += v * dt;
@@ -252,7 +261,8 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     // --- across the road -------------------------------------------------
     st.drifting = t < drift.until;
     st.x += inp.steer * 2.8 * moving * dt;
-    if (st.parked) {
+    if (pk && pk.state === 'boarding') st.x = Math.max(BAY_X, st.x - 1.8 * dt);
+    else if (st.parked) {
       // Leaving the rest area: drive along the lay-by and merge back through the exit.
       if (!inp.steer) st.x += Math.min(ROAD.LANE - st.x, 2 * moving * dt);
       if (leg.rest != null) st.x = Math.max(st.x, laybyEdge(leg, st.s) + ROAD.CAR_HALF + 0.3);
@@ -328,13 +338,13 @@ export function createLegSim(leg, carry = {}, opts = {}) {
       if (!l.active) return;
       // Indicating before it slows for the kerb (a taxi stop).
       if (l.signalAt != null && !l.signalled && l.s >= l.signalAt) { l.signalled = true; l.signal = 'left'; events.push({ type: 'leadSignal', id: l.id }); }
-      if (l.phase === 'cruise' && l.stopAt && !l.stopped && l.s >= l.stopAt) { l.phase = 'stopping'; l.stopped = true; events.push({ type: 'leadBrake', id: l.id }); }
+      if (l.phase === 'cruise' && l.stopAt && !l.stopped && l.s >= l.stopAt) { l.phase = 'stopping'; l.stopped = true; events.push({ type: 'leadBrake', id: l.id, key: l.key }); }
       if (l.phase === 'parked') {
         // Loading passengers on the shoulder; it pulls out, without indicating, as we get close.
         // Too close to pull out safely in front of us? It waits until we are past.
         const d = l.s - st.s;
-        if (!l.warned && d > 0 && d < 150) { l.warned = true; events.push({ type: 'taxiParked' }); }
-        if ((d < l.parked.pullOutM && d > 20) || d < -8) { l.phase = 'pullingOut'; l.outT = st.t; if (d > 0) events.push({ type: 'taxiPullOut' }); }
+        if (!l.warned && d > 0 && d < 150) { l.warned = true; events.push({ type: 'taxiParked', key: l.key }); }
+        if ((d < l.parked.pullOutM && d > 20) || d < -8) { l.phase = 'pullingOut'; l.outT = st.t; if (d > 0) events.push({ type: 'taxiPullOut', id: l.id, key: l.key }); }
       }
       if (l.phase === 'parked') l.v = 0;
       else if (l.phase === 'pullingOut') {
@@ -480,10 +490,11 @@ export function createLegSim(leg, carry = {}, opts = {}) {
         // Walking along the pavement towards the crossing as we draw near.
         const before = p.s;
         p.s = p.at + Math.min(p.approach, Math.max(0, p.at - st.s - (p.trigger || 90)) * 0.15);
-        if (p.s !== before) p.walkT += dt;
+        p.stepping = p.s !== before;
+        if (p.stepping) p.walkT += dt;
         if (p.s <= p.at) { p.s = p.at; p.state = 'waiting'; }
       }
-      if (p.state === 'waiting' && d > 0 && d < (p.trigger || 90)) { p.state = 'crossing'; events.push({ type: 'pedestrian', late: d < 60 }); }
+      if (p.state === 'waiting' && d > 0 && d < (p.trigger || 90)) { p.state = 'crossing'; events.push({ type: 'pedestrian', id: p.id, dart: p.zebra === false, late: d < 60 }); }
       if (p.state === 'crossing') {
         p.x -= p.from * p.speed * dt; p.walkT += dt;
         if (p.x * -p.from >= KERB) { p.x = -p.from * KERB; p.state = 'across'; }
@@ -492,9 +503,23 @@ export function createLegSim(leg, carry = {}, opts = {}) {
       p.passed = true;
       const onRoad = p.state === 'crossing' && Math.abs(p.x) < ROAD.EDGE + 0.3;
       if (onRoad && Math.abs(p.x - st.x) < 1.3) { p.state = 'hit'; crash('pedestrian', kmh, events); st.v *= 0.3; }
-      else if (onRoad) { log.noYield++; lose('crossing', 15); events.push({ type: 'noYield' }); }
+      else if (onRoad) { log.noYield++; lose('crossing', 15); events.push({ type: 'noYield', id: p.id }); }
       else if (p.state === 'across') { log.yielded++; events.push({ type: 'yielded' }); }
     });
+
+    // --- the school pick-up ----------------------------------------------------
+    // Once the car is at the kerb the children walk to its back door and climb in.
+    if (pk && pk.state === 'boarding' && st.x <= BAY_X + 0.05) {
+      pk.t += dt;
+      ents.kids.forEach((k, i) => {
+        if (k.state === 'in') return;
+        const door = st.s - 2 - i * 1.2, tx = -(KERB + 1);
+        k.state = 'walking'; k.walkT += dt;
+        k.x = Math.min(tx, k.x + 1.6 * dt); k.s += clamp(door - k.s, -1.6 * dt, 1.6 * dt);
+        if (k.x >= tx && Math.abs(k.s - door) < 0.05) k.state = 'in';
+      });
+      if (ents.kids.every(k => k.state === 'in')) { pk.state = 'aboard'; events.push({ type: 'aboard' }); }
+    }
 
     // --- people walking on the road edge ------------------------------------
     // Give them at least a metre, or slow right down to pass.
@@ -589,8 +614,11 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     flags.low = low; flags.tooFast = tooFast;
 
     // --- phone -------------------------------------------------------------
-    if (!checks.phone && phoneIdx < leg.phone.length && t >= leg.phone[phoneIdx] && !st.phone) {
-      st.phone = { ...MESSAGES[phoneIdx % MESSAGES.length], at: t };
+    // Each is a time in seconds (a message from MESSAGES), or { s, from, text } at a place on the road.
+    const ph = leg.phone[phoneIdx];
+    if (ph != null && typeof ph === 'object' && st.s > ph.s + 60) phoneIdx++;   // started past it (a retry)
+    else if (!checks.phone && ph != null && !st.phone && (typeof ph === 'object' ? st.s >= ph.s : t >= ph)) {
+      st.phone = { ...(typeof ph === 'object' ? ph : MESSAGES[phoneIdx % MESSAGES.length]), at: t };
       phoneIdx++;
       events.push({ type: 'phone', msg: st.phone });
     }
@@ -635,6 +663,11 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     lose('phone', 8);
   }
 
+  /** The children are in: drive on, having checked their seatbelts (or not). */
+  function board(checked) {
+    if (st.pickup && st.pickup.state === 'aboard') Object.assign(st.pickup, { state: 'ready', belted: !!checked });
+  }
+
   function ignorePhone() {
     if (!st.phone) return;
     st.phone = null; log.phoneIgnored++;
@@ -651,7 +684,7 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     return r;
   }
 
-  return { leg, st, ents, log, step, rest, canRest, readPhone, ignorePhone, result, decel };
+  return { leg, st, ents, log, step, rest, canRest, readPhone, ignorePhone, board, result, decel };
 }
 
 /** Stamps a leg result earns (leg arrival, limit, gap, rested, wildlife). */

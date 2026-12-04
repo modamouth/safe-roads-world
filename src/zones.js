@@ -14,7 +14,7 @@ export const ZONES = [
     id: 'windhoek', label: 'Windhoek City', tag: 'Start here', icon: 'city',
     x: 0.50, y: 0.63, status: 'playable', scene: 'CityRun', labelSide: 'right',
     blurb: 'Obey signals. Spot hazards. Protect every road user.',
-    cta: { title: 'City Safety Run', button: 'Play mission' }
+    cta: { title: 'School Run', button: 'Play mission' }
   },
   {
     id: 'lab', label: 'Road Safety Learning Lab', tag: 'Learn + practise', icon: 'lab',
