@@ -411,6 +411,7 @@ export function createRoad(scene, o) {
   const walkerIms = ents.walkers.map(w => person(w.who, w.s, w.x, { ent: w }));
   const kidIms = ents.kids.map(k => person(k.who, k.s, k.x, { ent: k }));
   ents.leads.filter(l => l.parked && l.key === 'veh_taxi').forEach(l => TAXI_RIDERS.forEach((who, i) => person(who, l.at + 1.5 + i * 2.2, -ROAD.EDGE - 2 - i * 0.5, { taxi: l })));
+  ents.leads.filter(l => l.passenger).forEach(l => person(l.passenger, l.stopAt + 8, -ROAD.EDGE - 1.8, { waitingFor: l }));
   let board = null;
   if (sg) {
     person('worker', sg.at + 1, -ROAD.EDGE - 1.3);
@@ -691,6 +692,7 @@ export function createRoad(scene, o) {
       if (im.decor && leg.pickup && im.xm < 0 && im.xm > -ROAD.EDGE - 3 && im.ws > leg.pickup.from - 3 && im.ws < leg.pickup.to + 3) { im.setVisible(false); return; }
       // Passengers climb in when their taxi pulls away.
       if (im.taxi && im.taxi.phase !== 'parked') { im.setVisible(false); return; }
+      if (im.waitingFor && (im.waitingFor.gone || (im.waitingFor.stopped && im.waitingFor.phase === 'cruise'))) { im.setVisible(false); return; }
       const p = project(im, cs, camX);
       if (!p) return;
       const isAnimal = im.kind === 'animal', isVeh = im.kind === 'lead' || oncomingPool.includes(im);

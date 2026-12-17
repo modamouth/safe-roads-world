@@ -32,8 +32,10 @@ const ALERTS = {
   forcedBrake: () => ['The bakkie had to brake hard!', C.red],
   pedestrian: e => (e.dart ? ['A child is running into the road!', C.red] : ['Children crossing: stop and let them cross', C.orange]),
   pickupStop: () => [KIDS.join(' and ') + ' are coming to the car', C.teal],
-  leadBrake: e => [e.key === 'veh_taxi' ? 'The taxi is stopping' : 'The car ahead is braking hard!', C.red],
-  taxiPullOut: () => ['A car is pulling out without indicating!', C.red],
+  leadBrake: e => [e.key === 'veh_taxi' ? 'Taxi braking hard in your lane!' : 'The car ahead is braking hard!', C.red],
+  taxiPullOut: () => ['Taxi pulling out without indicating!', C.red],
+  lateTaxi: () => ['Taxi running the red from your right. Wait!', C.red],
+  lateTaxiClear: () => ['Taxi clear. Check both ways before moving.', C.green],
   tooClose: () => ['Too close! Keep a 3-second gap', C.red],
   green: () => ['Green: go when the junction is clear', C.green],
   speeding: e => ['Speeding: the limit here is ' + e.limit, C.red]
@@ -268,7 +270,7 @@ export default class CityRun extends JourneyDrive {
     if (e.type === 'crash') { super.handle(e); return; }
     if (e.type === 'finish') { if (this.run.done()) this.results(); return; }
     if (e.type === 'aboard') { this.kidsIn(); return; }
-    if (e.type === 'leadBrake' || e.type === 'tooClose' || e.type === 'forcedBrake' || e.type === 'taxiPullOut' || (e.type === 'pedestrian' && e.dart)) Sfx.chime(false);
+    if (e.type === 'leadBrake' || e.type === 'tooClose' || e.type === 'forcedBrake' || e.type === 'taxiPullOut' || e.type === 'lateTaxi' || (e.type === 'pedestrian' && e.dart)) Sfx.chime(false);
     const a = ALERTS[e.type];
     if (a && !(e.type === 'speeding' && this.alertKey === 'feedback')) { const [text, col] = a(e); this.alert(text, col, e.type); announce(text); }
   }

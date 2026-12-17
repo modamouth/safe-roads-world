@@ -225,13 +225,13 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     else if (!l.risky && !l.solid) { log.safeOvertakes++; events.push({ type: 'overtakeSafe' }); }
   }
 
-  function crash(kind, kmh, events) {
+  function crash(kind, kmh, events, detail) {
     const serious = kmh >= SERIOUS[kind];
     log.collisions++;
     st.vehicle -= serious ? clamp(40 + kmh * 0.3, 40, 100) : clamp(kmh * 0.5, 6, 35);
     lose('crash', serious ? 40 : clamp(10 + kmh * 0.3, 10, 30));
     if (serious) st.over = { reason: 'crash', kind, kmh: Math.round(kmh) };
-    events.push({ type: 'crash', kind, kmh: Math.round(kmh), serious });
+    events.push({ type: 'crash', kind, kmh: Math.round(kmh), serious, ...detail });
   }
 
   function step(dt, input) {
@@ -462,7 +462,15 @@ export function createLegSim(leg, carry = {}, opts = {}) {
       L.t += dt;
       if (L.state === 'red') {
         L.still = v < 0.3 && d > -1 && d < 25 ? L.still + dt : 0;
-        if (L.still >= (L.waitS || 3) && !ents.cross.some(c => Math.abs(c.x) < ROAD.EDGE + 1.5)) { L.state = 'green'; events.push({ type: 'green' }); }
+        if (L.still >= (L.waitS || 3) && !ents.cross.some(c => Math.abs(c.x) < ROAD.EDGE + 1.5)) {
+          L.state = 'green';
+          events.push({ type: 'green' });
+          if (L.lateTaxi) {
+            // It passes the waiting queue on the near side of the cross street.
+            ents.cross.push({ s: L.s + 2.8, x: 20, v: -9, key: 'taxi', light: L.id, redRunner: true });
+            events.push({ type: 'lateTaxi' });
+          }
+        }
         if (d < 320 && t >= L.nextCross) {
           const dir = L.crossN++ % 2 ? -1 : 1;
           const key = ['taxi', 'sedan', 'bakkie', 'taxi', 'truck'][Math.floor(rand() * 5)];
@@ -475,10 +483,18 @@ export function createLegSim(leg, carry = {}, opts = {}) {
     });
     ents.cross = ents.cross.filter(c => {
       // Once our light is green, theirs is red: cars not yet in the junction wait at their line.
-      const L = ents.lights.find(l => l.id === c.light), waiting = L && L.state === 'green' && c.x * c.v < 0 && Math.abs(c.x) <= ROAD.EDGE + 4.5 && Math.abs(c.x) > ROAD.EDGE + 2.5;
+      const L = ents.lights.find(l => l.id === c.light);
+      const waiting = !c.redRunner && L && L.state === 'green' && c.x * c.v < 0 && Math.abs(c.x) <= ROAD.EDGE + 4.5 && Math.abs(c.x) > ROAD.EDGE + 2.5;
+      const beforeX = c.x;
       if (!waiting) c.x += c.v * dt;
+      const clearX = -ROAD.EDGE - 3;
+      if (c.redRunner && beforeX > clearX && c.x <= clearX) events.push({ type: 'lateTaxiClear' });
       // In the junction box with us?
-      if (Math.abs(c.x - st.x) < 3.0 && st.s > c.s - 2 && st.s - CAR_LEN < c.s + 2 && !c.hit) { c.hit = true; crash('junction', Math.max(15, kmh + 15), events); st.v *= 0.3; }
+      if (Math.abs(c.x - st.x) < 3.0 && st.s > c.s - 2 && st.s - CAR_LEN < c.s + 2 && !c.hit) {
+        c.hit = true;
+        crash('junction', Math.max(15, kmh + 15), events, c.redRunner ? { redRunner: true } : undefined);
+        st.v *= 0.3;
+      }
       return Math.abs(c.x) < 30;
     });
 
