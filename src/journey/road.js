@@ -19,6 +19,9 @@ import { pedestrianSet, setPedestrianPose } from '../lab/art/pedestrianArt.js';
 import { ROAD, LAYBY, buildRoadShape, zoneAt, laybyAt, laybyEdge } from './sim.js';
 import { TAXI_RIDERS } from './route.js';
 import { townTextures, townLayout, townRanges, townArt, townEnd } from './town.js';
+import { CITY_BUILDING_ART } from '../city/streetscape.js';
+import { createCityFrontages } from '../city/frontages.js';
+import { CITY_TAXI } from '../city/taxiArt.js';
 
 const CAMH = 5, Z_R = 22, CAR_LEN = 4.5, CAR_W = 1.85;
 export const HORIZON = 360, CAR_Y = 812;
@@ -238,6 +241,10 @@ export function createRoad(scene, o) {
   const land = LAND[leg.land] || LAND.savanna, haze = rain ? HAZE.rain : land.haze;
   const seeM = night ? (o.lights === false ? 60 : 105) : rain ? 220 : 500;
   const ART = k => scene.textures.exists(k);
+  const city = leg.id === 'windhoek-city';
+  const taxiArt = Object.fromEntries(Object.entries(CITY_TAXI)
+    .filter(([, view]) => city && ART(view.key))
+    .map(([name, view]) => [name, { ...view, tex: view.key }]));
 
   const c = scene.add.container(0, 0).setDepth(o.depth || 0);
   const sky = scene.add.graphics().setDepth(-1e6), hills = scene.add.graphics().setDepth(-1e6 + 1);
@@ -255,7 +262,15 @@ export function createRoad(scene, o) {
   };
   // Decorative scenery is a pool that recycles SPAN metres ahead once passed.
   const SPAN = 640, dens = QUALITY.density, decor = [];
-  const vehKey = k => (ART(k) ? k : 'carRear'), vehKeyFor = k => (ART(k) ? k : null);
+  const vehKeyFor = k => (ART(k) ? k : null);
+  const rearOf = key => key === 'veh_taxi' && taxiArt.rear
+    ? taxiArt.rear
+    : { tex: vehKeyFor(key), w: WIDTHS[key] || CAR_W, ground: 1 };
+  const frontOf = key => {
+    if (key === 'veh_taxi' && taxiArt.front) return taxiArt.front;
+    const f = FRONTS[key], tex = f && (vehKeyFor(f.tex) || (f.alt && vehKeyFor(f.alt)));
+    return tex ? { ...f, tex } : null;
+  };
   const tree = ART('scn_acacia') ? 'scn_acacia' : 'acacia', shrub = ART('scn_bush') ? 'scn_bush' : 'bush', post = ART('img_post') ? 'img_post' : 'post';
   const deco = (tex, s, xm, size, tint, flip) => { const im = add(tex, s, xm, size, 'h', { decor: true, tree: size >= 5 }); if (im) { im.baseTint = tint; if (flip) im.setFlipX(true); decor.push(im); } };
   if (land.trees !== 0) for (let s = 30; s < SPAN; s += 38 / dens) { deco(tree, s, -9 - (s * 7) % 7, 7, tree === 'acacia' ? 0x8A7A5E : 0xFFFFFF); deco(tree, s + 19, 10 + (s * 3) % 6, 7, tree === 'acacia' ? 0x8A7A5E : 0xFFFFFF, true); }
@@ -267,12 +282,16 @@ export function createRoad(scene, o) {
   if (!land.kerb) for (let s = 10; s < SPAN; s += 32) { deco(post, s, -ROAD.EDGE - 0.7, 1.1, 0xFFFFFF); deco(post, s + 16, ROAD.EDGE + 0.7, 1.1, 0xFFFFFF, post === 'img_post'); }
 
   // Buildings along the town sections; the big trees make way for them there.
-  townTextures(scene);
   const towns = townRanges(leg), inTown = s => towns.some(([from, to]) => s > from - 20 && s < to + 20);
-  townLayout(leg).forEach(b => {
-    const art = townArt(scene, b), im = add(art ? art.key : b.key, b.s, b.x, art ? art.w : b.w, 'w', { building: true });
-    if (im && art) im.setOrigin(0.5, art.ground);
-  });
+  const cityArt = city && CITY_BUILDING_ART.every(art => ART(art.key));
+  const drawCityFrontages = cityArt ? createCityFrontages(scene, c, a) : null;
+  if (!cityArt) {
+    townTextures(scene);
+    townLayout(leg).forEach(b => {
+      const art = townArt(scene, b), im = add(art ? art.key : b.key, b.s, b.x, art ? art.w : b.w, 'w', { building: true });
+      if (im && art) im.setOrigin(0.5, art.ground);
+    });
+  }
 
   // The rest area: concrete picnic tables under shade trees and a shade roof, a bin,
   // and a car already parked in a bay near the exit.
@@ -301,11 +320,11 @@ export function createRoad(scene, o) {
         // ...and a gap between the parked cars for a child who steps out there.
         if ((leg.crossings || []).some(p => p.zebra === false && p.from === side && Math.abs(p.at - ps) < 3.5)) continue;
         if (side < 0) {
-          const key = REARS[Math.floor(rnd() * REARS.length)];
-          if (ART(key)) add(key, ps, -PARK_X, WIDTHS[key] || CAR_W, 'w', { parkedCar: true });
+          const rear = rearOf(REARS[Math.floor(rnd() * REARS.length)]);
+          if (rear.tex) add(rear.tex, ps, -PARK_X, rear.w, 'w', { parkedCar: true }).setOrigin(0.5, rear.ground);
         } else {
-          const fr = FRONTS[FRONTS_PARKED[Math.floor(rnd() * FRONTS_PARKED.length)]], tex = fr && (ART(fr.tex) ? fr.tex : fr.alt && ART(fr.alt) ? fr.alt : null);
-          if (tex) add(tex, ps, PARK_X, fr.w, 'w', { parkedCar: true });
+          const f = frontOf(FRONTS_PARKED[Math.floor(rnd() * FRONTS_PARKED.length)]);
+          if (f) add(f.tex, ps, PARK_X, f.w, 'w', { parkedCar: true }).setOrigin(0.5, f.ground ?? 1);
         }
       }
     });
@@ -343,7 +362,10 @@ export function createRoad(scene, o) {
   if (sg) sign('warn', sg.at - 120, 'Stop/Go');
 
   // Vehicles and animals from the simulation.
-  const leadIms = ents.leads.map(l => add(vehKey(l.key), l.s, l.x, WIDTHS[l.key] || CAR_W, 'w', { ent: l, kind: 'lead' }));
+  const leadIms = ents.leads.map(l => {
+    const rear = rearOf(l.key);
+    return add(rear.tex || 'carRear', l.s, l.x, rear.w, 'w', { ent: l, kind: 'lead' })?.setOrigin(0.5, rear.ground);
+  });
   leadIms.forEach((im, i) => { if (im && im.texture.key === 'carRear') im.baseTint = [0x6D8FC7, 0xD8D2C4, 0xC75A4A][i % 3]; });
   const oncomingPool = [];
   // Running animals: four frames on one canvas, so the feet stay put when they swap (the
@@ -642,9 +664,9 @@ export function createRoad(scene, o) {
       let im = oncomingPool[i];
       if (!im) { im = scene.add.image(0, 0, frontTexture(scene)).setOrigin(0.5, 1); Object.assign(im, { by: 'w', baseTint: 0xFFFFFF }); c.add(im); oncomingPool.push(im); }
       // Front-view artwork where it loaded; otherwise the drawn car.
-      const fr = FRONTS[on.key], tex = fr && (ART(fr.tex) ? fr.tex : fr.alt && ART(fr.alt) ? fr.alt : null);
-      const f = tex ? { ...fr, tex } : { tex: frontTexture(scene), w: 1.85, hx: 0.36, hy: 0.4 };
+      const f = frontOf(on.key) || { tex: frontTexture(scene), w: 1.85, hx: 0.36, hy: 0.4 };
       if (im.texture.key !== f.tex) im.setTexture(f.tex);
+      im.setOrigin(0.5, f.ground ?? 1);
       Object.assign(im, { ws: on.s, xm: on.x, sizeM: f.w, ent: on, front: f });
     });
     oncomingPool.forEach((im, i) => { if (i >= ents.oncoming.length) im.setVisible(false); });
@@ -652,10 +674,11 @@ export function createRoad(scene, o) {
     (ents.cross || []).forEach((cr, i) => {
       let im = crossPool[i];
       if (!im) { im = scene.add.image(0, 0, 'carRear'); Object.assign(im, { by: 'w', baseTint: 0xFFFFFF, kind: 'cross' }); c.add(im); crossPool.push(im); }
-      const sv = sideOf(cr.key);
+      const directed = cr.key === 'taxi' && taxiArt[cr.v < 0 ? 'left' : 'right'];
+      const sv = directed || sideOf(cr.key);
       if (im.texture.key !== sv.tex) im.setTexture(sv.tex);
       im.setOrigin(0.5, sv.ground); im.sizeM = sv.w;
-      Object.assign(im, { ws: cr.s, xm: cr.x }); im.setFlipX(cr.v < 0);
+      Object.assign(im, { ws: cr.s, xm: cr.x }); im.setFlipX(!directed && cr.v < 0);
     });
     crossPool.forEach((im, i) => { if (i >= (ents.cross || []).length) im.setVisible(false); });
 
@@ -774,7 +797,9 @@ export function createRoad(scene, o) {
       amt = low ? clamp((400 - low.m) / 220, 0, 1) : 0;
       dark = amt > 0 ? lerpColor(baseDark, VEIL[low.kind], amt) : baseDark;
       const cs = camS(), camX = drawCar(dt);
-      drawHills(cs); drawRoad(cs, camX); drawSprites(cs, camX); drawOverlays(dt);
+      drawHills(cs); drawRoad(cs, camX);
+      drawCityFrontages?.(cs, camX, shape, F, VPX, HY, CAMH);
+      drawSprites(cs, camX); drawOverlays(dt);
     },
     destroy() { c.destroy(); }
   };

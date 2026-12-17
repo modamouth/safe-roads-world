@@ -1049,6 +1049,86 @@
     "runtimeBytes": 7262,
     "sha256": "364f3b068cfc3b5dfff4a37137836bcd3c75677c043589fa83b227a526b6595b"
   },
+  "assets/school-run/corner-block.png": {
+    "url": "optimized/assets/school-run/corner-block.webp",
+    "width": 1774,
+    "height": 887,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 512,
+    "sourceBytes": 2370417,
+    "runtimeBytes": 130994,
+    "sha256": "397d71446a27c572226d34cae1618da508574f5dd6d696125df58b8f9f7ae0ba"
+  },
+  "assets/school-run/office-block.png": {
+    "url": "optimized/assets/school-run/office-block.webp",
+    "width": 1312,
+    "height": 1199,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 936,
+    "sourceBytes": 2526258,
+    "runtimeBytes": 211032,
+    "sha256": "6c2de20d2878d7494164b7d58021396eabb8f643e27dd4a8abd22b1a374e0951"
+  },
+  "assets/school-run/retail-arcade.png": {
+    "url": "optimized/assets/school-run/retail-arcade.webp",
+    "width": 2172,
+    "height": 724,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 341,
+    "sourceBytes": 2044192,
+    "runtimeBytes": 75826,
+    "sha256": "1813af6508416d774380011de5367a388e19e8bc259c29a5e803499a211e0a38"
+  },
+  "assets/school-run/school-frontage.png": {
+    "url": "optimized/assets/school-run/school-frontage.webp",
+    "width": 2172,
+    "height": 724,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 341,
+    "sourceBytes": 2144703,
+    "runtimeBytes": 79240,
+    "sha256": "0ed3180f05d14a4b5a6ac16f7f5bc8de6c8d903567ba71e470a217cd9f63662f"
+  },
+  "assets/school-run/taxi/front.png": {
+    "url": "optimized/assets/school-run/taxi/front.webp",
+    "width": 1359,
+    "height": 1158,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 873,
+    "sourceBytes": 1937863,
+    "runtimeBytes": 133838,
+    "sha256": "935c304c02e41a4c4320a741a95825534f111108e90690d1c86e64d03771728a"
+  },
+  "assets/school-run/taxi/left.png": {
+    "url": "optimized/assets/school-run/taxi/left.webp",
+    "width": 1915,
+    "height": 821,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 439,
+    "sourceBytes": 1835398,
+    "runtimeBytes": 72622,
+    "sha256": "a303caf0f29ddda1b0ba27b692567f221a566db4bbc32d011716287fa92b2c8e"
+  },
+  "assets/school-run/taxi/rear.png": {
+    "url": "optimized/assets/school-run/taxi/rear.webp",
+    "width": 1312,
+    "height": 1199,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 936,
+    "sourceBytes": 1901869,
+    "runtimeBytes": 110390,
+    "sha256": "bc488f1f5c2cef75e342f0e85c057d15aac26adfee1b957a6714b59d35ea1593"
+  },
+  "assets/school-run/taxi/right.png": {
+    "url": "optimized/assets/school-run/taxi/right.webp",
+    "width": 1836,
+    "height": 856,
+    "runtimeWidth": 1024,
+    "runtimeHeight": 477,
+    "sourceBytes": 1891020,
+    "runtimeBytes": 71136,
+    "sha256": "0f3e2df860e951fa2202199028e64458ff8e9bbf52d1b7c3ac5a2ccf4b7096ba"
+  },
   "assets/scn_acacia.webp": {
     "url": "optimized/assets/scn_acacia.webp",
     "width": 593,

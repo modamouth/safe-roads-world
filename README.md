@@ -179,11 +179,13 @@ drivers who fail each encounter. In dev, `?autopilot=1` drives it for you.
 
 Artwork: the rear-view taxi and bakkie, the front-view bakkie in the mirror, oncoming
 front views (the minibus taxi without a badge), the schoolgirl, traffic lights
-(`tl_red`/`tl_yellow`/`tl_green`), street lamps, side-view cross traffic (`veh_side_*`,
-facing right, flipped for the other direction) and the town buildings (`town_*`, front-on;
-`src/journey/town.js` maps them to the layout and draws stand-ins until they load) are all
-illustrated. The kerbs, pavement, parking bay, junction, mirror frame and SIGNAL icon are
-drawn in code.
+(`tl_red`/`tl_yellow`/`tl_green`), street lamps and side-view cross traffic (`veh_side_*`,
+facing right, flipped for the other direction) are illustrated. Compact Windhoek taxis
+have dedicated front, rear and both side views in `public/assets/school-run/taxi/`. The CBD uses oblique
+building artwork in `public/assets/school-run/`. The renderer projects the frontages along
+the kerb. Block positions and wall measurements live in `src/city/streetscape.js`, with
+the shared town layout as a fallback. The kerbs,
+pavement, parking bay, junction, mirror frame and SIGNAL icon are drawn in code.
 
 ## Pedestrian safety (Learning Lab)
 

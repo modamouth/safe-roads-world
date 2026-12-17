@@ -12,6 +12,8 @@ import { createLegSim, ROAD } from '../journey/sim.js';
 import { createRoad } from '../journey/road.js';
 import { CITY_LEG, CITY_STAMP, ENCOUNTERS, MAX_PER, KIDS, createCityRun, cityDriver, placeAt } from '../city/mission.js';
 import { city } from '../city/progress.js';
+import { CITY_BUILDING_ART } from '../city/streetscape.js';
+import { CITY_TAXI } from '../city/taxiArt.js';
 import JourneyDrive from './JourneyDrive.js';
 
 // Windhoek City · School Run: five encounters on the way to school and home, scored
@@ -20,7 +22,9 @@ import JourneyDrive from './JourneyDrive.js';
 // seatbelt check at the pick-up and encounter scoring.
 // Start with { from: i, run } to retry from just before encounter i (run carries
 // the first-attempt scores); with no data it is a fresh run.
-const ART = [A.scenery.bush, A.scenery.lamp, A.scenery.post, A.oncomingTruck, A.vehicle, ...Object.values(A.vehicles), ...Object.values(A.sideViews), ...Object.values(A.town), ...Object.values(A.trafficLight)];
+const ART = [A.scenery.bush, A.scenery.lamp, A.scenery.post, A.oncomingTruck, A.vehicle,
+  ...Object.values(A.vehicles), ...Object.values(A.sideViews), ...Object.values(A.town), ...CITY_BUILDING_ART,
+  ...Object.values(CITY_TAXI), ...Object.values(A.trafficLight)];
 // The phone is left on: the messages and the call are part of the mission.
 const CHECKS = { tyres: true, lights: true, belts: true, phone: false };
 const N = ENCOUNTERS.length, NAME = 'School Run';
