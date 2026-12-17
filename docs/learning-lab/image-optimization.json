@@ -1,9 +1,9 @@
 {
-  "images": 139,
-  "sourceBytes": 138763628,
-  "runtimeBytes": 10158124,
-  "sourceDecodedBytes": 547102068,
-  "runtimeDecodedBytes": 206890280,
+  "images": 147,
+  "sourceBytes": 155415348,
+  "runtimeBytes": 11043202,
+  "sourceDecodedBytes": 597431360,
+  "runtimeDecodedBytes": 226776360,
   "skipped": [
     {
       "path": "assets/learning-lab/priority-3/scenery/road-marker-post.png",
