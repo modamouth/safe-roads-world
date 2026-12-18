@@ -63,7 +63,7 @@ describe('School Run', () => {
     const { fails } = play(createCityRun(), 1, except(1, onPhone));
     expect(fails[0]).toMatchObject({ id: 'phone', reason: 'phone' });
   });
-  it('2: a car parked at the kerb pulls out without indicating: hitting it is a fail', () => {
+  it('2: a taxi pulls out from the kerb without indicating: hitting it is a fail', () => {
     const { fails } = play(createCityRun(), 0, except(1, floorIt(45)));
     expect(fails[0]).toMatchObject({ id: 'phone', reason: 'crash' });
     expect(fails[0].text).toMatch(/pulling out of the parking bay/);
@@ -111,10 +111,10 @@ describe('School Run', () => {
     const { fails } = play(createCityRun(), 4, except(4, onPhone));
     expect(fails[0]).toMatchObject({ id: 'home', reason: 'phone' });
   });
-  it('5: the car ahead brakes hard without indicating: tailgating it is a fail', () => {
+  it('5: a taxi stops in the travel lane: tailgating it is a fail', () => {
     const { fails } = play(createCityRun(), 4, except(4, floorIt(50)));
     expect(fails[0]).toMatchObject({ id: 'home', reason: 'vehicle' });
-    expect(fails[0].text).toMatch(/car ahead/);
+    expect(fails[0].text).toMatch(/taxi ahead/);
   });
   it('5: running the red light is a fail', () => {
     // Brakes only for the car ahead, never for the light.
@@ -139,6 +139,29 @@ describe('School Run', () => {
     const [waiting, clearing] = sim.ents.cross;
     expect(Math.abs(waiting.x)).toBeGreaterThan(ROAD.EDGE + 3);
     expect(clearing.x).toBeLessThan(-15);
+  });
+  it('5: one taxi runs its red and clears while the careful driver waits behind the line', () => {
+    const sim = freshSim(4), L = sim.ents.lights[0];
+    const run = createCityRun();
+    run.attach(sim, 4);
+    let started = 0, cleared = 0;
+    for (let n = 0; n < 90 / DT && !run.done(); n++) {
+      const input = cityDriver(sim), events = sim.step(DT, input);
+      started += events.filter(e => e.type === 'lateTaxi').length;
+      cleared += events.filter(e => e.type === 'lateTaxiClear').length;
+      if (started && !cleared) {
+        expect(L.state).toBe('green');
+        expect(sim.st.s).toBeLessThan(L.s);
+      }
+      run.step(input, events);
+    }
+    expect([started, cleared]).toEqual([1, 1]);
+    expect(run.results()[4].first).toBe(20);
+  });
+  it('5: accelerating on green before checking the junction can hit the red-light runner', () => {
+    const driver = sim => sim.ents.lights[0].state === 'green' ? floorIt(50)(sim) : cityDriver(sim);
+    const { fails } = play(createCityRun(), 4, driver);
+    expect(fails[0]).toMatchObject({ id: 'home', reason: 'lateTaxi' });
   });
   it('a retry starts just before the failed encounter, with fresh traffic, and keeps the first-attempt score', () => {
     const run = createCityRun();

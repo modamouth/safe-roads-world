@@ -38,6 +38,7 @@ export const TAXI_RIDERS = ['shopper', 'older-man'];
 export const peopleOf = leg => [...new Set([
   ...(leg.crossings || []).map(c => c.who), ...(leg.walkers || []).map(w => w.who),
   ...(leg.stopGo ? ['worker'] : []), ...(leg.leads.some(l => l.parked && l.key === 'veh_taxi') ? TAXI_RIDERS : []),
+  ...leg.leads.flatMap(l => l.passenger ? [l.passenger] : []),
   ...(leg.pickup ? leg.pickup.kids.map(k => k.who || 'schoolgirl') : [])
 ])];
 

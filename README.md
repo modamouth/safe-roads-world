@@ -150,18 +150,18 @@ encounters in order, each scored out of 20 (no time bonus):
 1. **Pull out into traffic**: parked in a kerbside bay with a bakkie coming up behind
    (shown in the rear-view mirror). Indicate (SIGNAL, or E), wait for it to pass, then
    PETROL: the car pulls into the lane. Pulling out in front of it is a fail.
-2. **Phone message**: Mum texts ("Are you at the school yet?") while you drive, and a car
+2. **Phone message**: Mum texts ("Are you at the school yet?") while you drive, and a taxi
    parked at the kerb pulls out in front of you without indicating. Reading the message
-   is a fail (Ignore it, or let it go); so is hitting the car.
+   is a fail (Ignore it, or let it go); so is hitting the taxi.
 3. **School zone**: 30 km/h past the school (a School sign, then the limit). Children
    cross at the zebra crossing from both sides, and further on a child runs out between
    the parked cars (no crossing there). Driving on while a child is on the road is a fail.
 4. **Pick-up**: stop in the yellow pick-up bay at the gate; the car pulls in to the kerb
    and the girls walk over and get in. Then choose **Drive** or **Check seatbelts**:
    driving off without checking is a fail (Nangula's belt is not on). Indicate to pull out.
-5. **Home safely**: an unknown number calls (Answer is a fail), the car ahead brakes hard
-   without indicating and turns off, then a red light: stop behind the line and go on
-   green once the cross traffic has cleared the junction.
+5. **Home safely**: an unknown number calls (Answer is a fail). A taxi ahead brakes hard
+   and stops in the travel lane to pick up a passenger. At the junction, stop behind the
+   line and wait for the taxi running the cross street's red light before moving on green.
 
 The street is busy throughout: kerbside parking on both sides (`parking` in the route),
 steady oncoming traffic at town speeds that queues at the red light, and frequent cross

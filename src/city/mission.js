@@ -30,10 +30,10 @@ export const CITY_LEG = {
   leads: [
     // 1: a bakkie coming up behind while you are parked; it turns off into a side street.
     { at: -40, kmh: 50, until: 330, key: 'veh_bakkie', fromBehind: true },
-    // 2: a car parked at the kerb pulls out in front of you without indicating, then turns off.
-    { at: 270, kmh: 40, until: 385, key: 'veh_sedan_white', parked: { pullOutM: 45, x: -(ROAD.EDGE + 1.2) } },
-    // 5: on the way home the car ahead brakes hard, without indicating, and turns off.
-    { at: 1130, kmh: 42, activate: 1050, until: 1225, key: 'veh_sedan_blue', stopAt: 1190, waitS: 1.2 }
+    // 2: a taxi pulls out from the kerb without indicating.
+    { at: 270, kmh: 40, until: 385, key: 'veh_taxi', parked: { pullOutM: 45, x: -(ROAD.EDGE + 1.2) } },
+    // 5: another taxi stops in the travel lane to pick up a passenger.
+    { at: 1130, kmh: 42, activate: 1050, until: 1225, key: 'veh_taxi', stopAt: 1190, waitS: 2, passenger: 'shopper' }
   ],
   // Kerbside parking: [from, to, side] stretches (-1 our side, 1 across), kept clear of the
   // bay you start in, side streets, the zebra crossing, the pick-up bay and the junction.
@@ -54,8 +54,8 @@ export const CITY_LEG = {
   ],
   // 4: the pick-up bay at the school gate.
   pickup: PICKUP,
-  // 5: a signalised junction, red as you approach.
-  lights: [{ at: STOP_LINE, waitS: 3, crossEvery: [2.2, 1.3] }]
+  // 5: one taxi enters from the right after the signal changes.
+  lights: [{ at: STOP_LINE, waitS: 3, crossEvery: [2.2, 1.3], lateTaxi: true }]
 };
 
 // Where each encounter starts (for retries), what it is called, and its Learning Lab link.
@@ -63,13 +63,13 @@ export const ENCOUNTERS = [
   { id: 'pullout', title: 'Pull out into traffic', short: 'Pull out', checkpoint: { s: 0, kmh: 0 }, lab: { slug: 'road-rules', topic: 'moving' },
     tip: 'Before you move off: indicate, check your mirror, and wait for a gap that does not make anyone brake.' },
   { id: 'phone', title: 'Phone message', short: 'Phone', checkpoint: { s: 40, kmh: 35 }, lab: { slug: 'road-rules', topic: 'aware' },
-    tip: 'Leave your phone alone while you drive: a message can wait, a car pulling out cannot.' },
+    tip: 'Put the phone away. Watch for taxis pulling out and leave space to brake.' },
   { id: 'school', title: 'School zone', short: 'School', checkpoint: { s: 400, kmh: 40 }, lab: { slug: 'pedestrian', topic: 'driving' },
     tip: 'In a school zone keep to 30 km/h and watch the gaps between parked cars: children can run out.' },
   { id: 'pickup', title: 'Pick-up', short: 'Pick-up', checkpoint: { s: 790, kmh: 25 }, lab: { slug: 'child-seats', topic: 'belt' },
     tip: 'Before you move off, check every passenger is buckled in, then indicate and pull out.' },
   { id: 'home', title: 'Home safely', short: 'Home', checkpoint: { s: 940, kmh: 40 }, lab: { slug: 'road-rules', topic: 'moving' },
-    tip: 'With children in the car stay focused: ignore calls, keep a 3-second gap and stop for red.' }
+    tip: 'Keep a 3-second gap for sudden stops. Check both ways before moving on green.' }
 ];
 export const MAX_PER = 20;
 
@@ -89,7 +89,7 @@ const FEEDBACK = {
   pullout: m => [m.signal ? 'You indicated before moving off.' : 'You moved off without indicating.',
     m.clear ? 'You waited for the bakkie to pass before you pulled out.' : 'You pulled out before the road behind was clear.'],
   phone: m => ['You left the phone alone: Mum can wait.',
-    m.gap !== 'danger' ? 'You slowed in time when the car pulled out.' : 'You got close to the car that pulled out: watch parked cars and keep a gap.'],
+    m.gap !== 'danger' ? 'You slowed in time when the taxi pulled out.' : 'You got close to the taxi that pulled out. Watch parked vehicles and keep a gap.'],
   school: m => [m.speed === 'good' ? 'You kept to 30 km/h in the school zone.' : 'You went over 30 km/h in the school zone.',
     m.eased ? 'You eased off for the children at the crossing.' : 'Slow down earlier for children at a crossing.',
     m.react === 'fast' ? 'You braked at once when the child ran out.' : 'You stopped for the child, but only just: be ready near parked cars.'],
@@ -98,19 +98,22 @@ const FEEDBACK = {
     m.signal ? 'You indicated before pulling out.' : 'You pulled out without indicating.'],
   home: m => ['You ignored the phone call with the girls in the car.',
     m.early ? 'You saw the red light early and slowed smoothly.' : 'You came up to the red light fast: start slowing earlier.',
-    m.line === 'good' ? 'You stopped just behind the stop line.' : m.line === 'far' ? 'You stopped well back from the line: pull up closer.' : 'You stopped late.']
+    m.line === 'good' ? 'You stopped just behind the stop line.' : m.line === 'far' ? 'You stopped well back from the line: pull up closer.' : 'You stopped late.',
+    'You made it through the junction safely. Check both ways on green.']
 };
 const FAIL = {
   pullout: { forcedBrake: 'You pulled out in front of the bakkie and it had to brake hard. Wait until it has passed.', crash: 'You pulled out into the bakkie. Check your mirror and wait for a clear gap.' },
   phone: { phone: 'You read a message while driving. For those seconds nobody was watching the road. Leave the phone until you have parked.',
-    crash: 'You hit the car pulling out of the parking bay. Watch parked cars for movement and slow down so you can stop.' },
+    crash: 'You hit the taxi pulling out of the parking bay. Watch parked vehicles for movement and slow down so you can stop.' },
   school: { noYield: 'You drove over the crossing while children were on it. Stop and wait until they are across.', crash: 'You hit a child at the crossing. In a school zone slow right down and stop for anyone crossing.',
     dart: 'A child ran out between the parked cars and you drove on past her. Slow to 30 km/h and be ready to stop.', dartHit: 'You hit the child who ran out between the parked cars. At 30 km/h you can stop in time: keep to the limit.',
     vehicle: 'You hit another car. Keep a safe gap in busy streets.' },
   pickup: { missed: 'You drove past the pick-up bay. Slow down early and stop in the yellow bay at the school gate.',
     belts: 'You drove off before checking the girls were buckled in: Nangula was not. Always check every passenger before you move.', crash: 'You hit another car pulling out. Indicate and wait for a clear gap.' },
   home: { phone: 'You answered the phone while driving, with the girls in the car. Let it ring: call back when you have parked.', ranRed: 'You crossed the stop line on red. Stop behind the line until the light is green.',
-    crash: 'You collided in the junction. On green, wait until the junction is clear.', vehicle: 'You ran into the car ahead when it braked. Keep a 3-second gap so you have time to stop.' }
+    crash: 'You collided in the junction. On green, wait until the junction is clear.',
+    lateTaxi: 'You collided with a taxi that ran its red light. Check both ways before moving on green and wait for cross traffic to clear.',
+    vehicle: 'You ran into the taxi ahead when it stopped in the lane. Keep a 3-second gap so you have time to brake.' }
 };
 
 export function createCityRun() {
@@ -164,7 +167,7 @@ export function createCityRun() {
         if (read) return [fail('phone')];
         if (crashed) return [fail('crash')];
         gapNow();
-        // A car pulling out in front briefly closes the gap; only a dangerous gap costs points.
+        // The taxi briefly closes the gap; only a dangerous gap costs points.
         if (st.s > 400) return [finish(10 + (m.gap === 'danger' ? 3 : 10), FEEDBACK.phone(m))];
       } else if (id === 'school') {
         const zebra = ents.crossings.filter(p => p.zebra !== false), dart = ents.crossings.find(p => p.zebra === false);
@@ -193,7 +196,7 @@ export function createCityRun() {
         const L = ents.lights[0], d = L.s - st.s;
         if (read) return [fail('phone')];
         if (events.some(e => e.type === 'ranRed')) return [fail('ranRed')];
-        if (crashed) return [fail(car)];
+        if (crashed) return [fail(hit?.redRunner ? 'lateTaxi' : car)];
         if (m.early == null && d <= 40) m.early = kmh <= 35 ? 'yes' : kmh <= 45 ? 'some' : 'no';
         if (m.line == null && st.v < 0.3 && d > -0.5 && d < 40) m.line = d <= 8 ? 'good' : d <= 15 ? 'ok' : 'far';
         if (st.s > L.s + 15) {
@@ -228,7 +231,8 @@ export function cityDriver(sim) {
   if (st.pickup && st.pickup.state === 'ahead' && bay < 120) target = Math.min(target, bay > 50 ? 20 : bay > 15 ? 12 : bay > 2 ? 6 : 0);
   ents.leads.forEach(l => { const d = l.s - st.s; if (l.signal && d > 0 && d < 120) target = Math.min(target, Math.max(0, l.v * 3.6 - 8)); });
   ents.lights.forEach(L => {
-    const d = L.s - st.s, busy = ents.cross.some(c => Math.abs(c.x) < ROAD.EDGE + 3);
+    const d = L.s - st.s;
+    const busy = ents.cross.some(c => c.light === L.id && (c.redRunner ? c.x > -ROAD.EDGE - 3 : Math.abs(c.x) < ROAD.EDGE + 3));
     if (d > 0 && d < 160 && (L.state !== 'green' || busy)) target = Math.min(target, d > 50 ? 30 : d > 14 ? 15 : d > 4 ? 6 : 0);
   });
   const throttle = base.throttle && kmh < target - 1 ? 1 : 0;
